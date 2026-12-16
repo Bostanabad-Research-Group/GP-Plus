@@ -103,18 +103,51 @@ def _cpu_parallel_jobs(num_inits: int, n_jobs: Optional[int] = None) -> int:
     return min(num_inits, max(1, cpu_count - reserved_cores))
 
 
+def _run_jobs(
+    n_jobs: int,
+    backend: str,
+    tasks,
+    on_result: Optional[Callable[[RunResult], None]] = None,
+) -> list[RunResult]:
+    """Run joblib tasks; with ``on_result``, report each run in the main process as it finishes.
+
+    Results come back in finishing order so progress can tick as soon as any worker is done, then
+    are sorted by ``run_index`` so callers see the same order as without ``on_result``.
+    """
+    if on_result is None:
+        return Parallel(n_jobs=n_jobs, backend=backend)(tasks)
+
+    results = []
+    for result in Parallel(n_jobs=n_jobs, backend=backend, return_as="generator_unordered")(tasks):
+        results.append(result)
+        try:
+            on_result(result)
+        except Exception as exc:  # progress display must never stop training
+            logger.debug("on_result callback raised %r; ignored.", exc)
+    results.sort(key=lambda r: r.get("run_index", 0))  # stable: runs without an index keep finishing order
+    return results
+
+
 def run_parallel_initializations(
     num_inits: int,
     trainer_device: torch.device,
     run_callable: Callable[[int, torch.device], RunResult],
     n_jobs: Optional[int] = None,
+    on_result: Optional[Callable[[RunResult], None]] = None,
 ) -> list[RunResult]:
-    """Execute initialization runs across CPU cores or available GPUs."""
+    """Execute initialization runs across CPU cores or available GPUs.
+
+    ``on_result`` (optional) is called in the main process with each run's result as soon as that
+    run finishes, whichever worker ran it (used for the console progress bar).
+    """
     if trainer_device.type == "cpu":
         max_jobs = _cpu_parallel_jobs(num_inits, n_jobs=n_jobs)
         logger.info(f"Running {num_inits} runs using {max_jobs} parallel jobs on {os.cpu_count()} available CPU cores.")
-        return Parallel(n_jobs=max_jobs, backend="loky")(
-            delayed(run_callable)(run_index, trainer_device) for run_index in range(num_inits)
+        return _run_jobs(
+            max_jobs,
+            "loky",
+            (delayed(run_callable)(run_index, trainer_device) for run_index in range(num_inits)),
+            on_result,
         )
 
     if trainer_device.type == "cuda":
@@ -124,17 +157,25 @@ def run_parallel_initializations(
             logger.warning("CUDA device selected but no GPUs were detected. Falling back to CPU.")
             cpu_device = torch.device("cpu")
             max_jobs = _cpu_parallel_jobs(num_inits, n_jobs=n_jobs)
-            return Parallel(n_jobs=max_jobs, backend="loky")(
-                delayed(run_callable)(run_index, cpu_device) for run_index in range(num_inits)
+            return _run_jobs(
+                max_jobs,
+                "loky",
+                (delayed(run_callable)(run_index, cpu_device) for run_index in range(num_inits)),
+                on_result,
             )
 
         max_jobs = min(num_inits, num_gpus)
         if n_jobs is not None:
             max_jobs = min(max_jobs, max(1, n_jobs))
         logger.info(f"Running {num_inits} runs distributed across {num_gpus} GPUs.")
-        return Parallel(n_jobs=max_jobs, backend="threading")(
-            delayed(run_callable)(run_index, torch.device(f"cuda:{run_index % num_gpus}"))
-            for run_index in range(num_inits)
+        return _run_jobs(
+            max_jobs,
+            "threading",
+            (
+                delayed(run_callable)(run_index, torch.device(f"cuda:{run_index % num_gpus}"))
+                for run_index in range(num_inits)
+            ),
+            on_result,
         )
 
     raise ValueError(f"Unsupported training device: {trainer_device}")
