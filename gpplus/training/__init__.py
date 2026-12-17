@@ -9,3 +9,4 @@ from .stop_conditions import (
     StopCondition,
 )
 from .trainer import GPTrainer
+from .kernel_flows import KernelFlowsRegularizedMLL, kernel_flows_rho

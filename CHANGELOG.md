@@ -50,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exact quantiles.
 - `gpplus.utils.TargetTransform` (standardize / log, with exact Jacobian).
 - `gpplus.priors.size_based_lengthscale_prior(D)`: optional N(-log10 D, 1) prior on log10 roughness.
+- `KernelFlowsRegularizedMLL` (in `gpplus.training`): exact marginal log likelihood minus `kf_weight` times a
+  Kernel Flows score, so training minimizes `-mll / N + kf_weight * rho`. The score is averaged over a fixed
+  set of seeded random halves (the loss is the same function at every optimizer step) and includes the
+  likelihood noise. Opt-in: pass `mll_class=functools.partial(KernelFlowsRegularizedMLL, kf_weight=0.5)` to
+  `GPTrainer`. Best suited to small data sets; each training run takes about 3 times longer.
+- `kernel_flows_rho` (in `gpplus.training`): the Kernel Flows score on its own.
 
 ### Fixed
 - Training with `torch.optim.LBFGS` recorded each restart's loss from before the optimizer step (what
