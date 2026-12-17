@@ -68,6 +68,10 @@ for _c in (
     gk.PeriodicKernel,
     gk.CosineKernel,
     gk.MaternKernel,
+    gk.LinearKernel,
+    gk.PolynomialKernel,
+    gk.RationalQuadraticKernel,
+    gk.ConstantKernel,
     gk.LogScaleKernel,
     gk.MVMFKernel,
 ):

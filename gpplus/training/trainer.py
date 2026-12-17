@@ -41,6 +41,7 @@ class GPTrainer:
         stop_conditions: Optional[List[StopCondition]] = None,
         min_epochs: int = 0,
         n_jobs: Optional[int] = None,
+        backend: Optional[str] = None,
         inner_max_num_threads: Optional[int] = 1,
         dtype: torch.dtype = torch.float64,
         progress: bool = False,
@@ -66,7 +67,9 @@ class GPTrainer:
             device: Target device string (falls back to CPU if CUDA is unavailable).
             stop_conditions: Optional early-stop conditions. Defaults are applied when omitted.
             min_epochs: Minimum epochs before stop conditions can terminate a run.
-            n_jobs: Optional parallel job cap used by run dispatch.
+            n_jobs: Optional parallel job cap used by run dispatch (1 runs the restarts one after another).
+            backend: joblib backend for the restarts: "loky" (worker processes) or "threading"
+                (threads). None: loky on CPU, threading on GPUs.
             inner_max_num_threads: Optional torch thread cap per run worker.
             dtype: Tensor dtype used for model and training data.
             progress: Show one console line while training: a spinner and a bar of how many of the
@@ -93,6 +96,7 @@ class GPTrainer:
         self.scheduler_kwargs = scheduler_kwargs or {}
         self.min_epochs = min_epochs
         self.n_jobs = n_jobs
+        self.backend = backend
         self.inner_max_num_threads = inner_max_num_threads
         self.progress = progress
 
@@ -242,6 +246,7 @@ class GPTrainer:
                 run_callable=self._train_single_process_safe,
                 n_jobs=self.n_jobs,
                 on_result=bar.update if self.progress else None,
+                backend=self.backend,
             )
         logger.info("Training completed.")
         return results

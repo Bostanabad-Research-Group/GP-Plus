@@ -111,6 +111,26 @@ PARAMETER_DEFAULTS: Dict[str, ParameterDefault] = {
         init={"method": "normal", "mean": 0.0, "std": 1.0},
         description="Roughness 10**w of a periodic kernel (weight of sin^2); near 1 so the period can be learned",
     ),
+    "variance": ParameterDefault(
+        bounds=(-5.0, 3.0),
+        init={"method": "normal", "mean": -1.0, "std": 1.0},
+        description="Slope variance 10**v of a linear or polynomial kernel (one per input with ARD)",
+    ),
+    "offset": ParameterDefault(
+        bounds=(-6.0, 2.0),
+        init={"method": "normal", "mean": -2.0, "std": 1.0},
+        description="Constant 10**c added inside a linear or polynomial kernel (intercept variance)",
+    ),
+    "alpha": ParameterDefault(
+        bounds=(-2.0, 3.0),
+        init={"method": "uniform", "lower": -1.0, "upper": 1.0},
+        description="Shape 10**a of a rational quadratic kernel (large: close to the Gaussian kernel)",
+    ),
+    "level": ParameterDefault(
+        bounds=(-6.0, 3.0),
+        init={"method": "normal", "mean": -2.0, "std": 1.0},
+        description="Value 10**l of a constant kernel",
+    ),
     "outputscale": ParameterDefault(
         bounds=(-5.0, 4.0),
         init={"method": "normal", "mean": -2.0, "std": 0.5},

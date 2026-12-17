@@ -134,18 +134,24 @@ def run_parallel_initializations(
     run_callable: Callable[[int, torch.device], RunResult],
     n_jobs: Optional[int] = None,
     on_result: Optional[Callable[[RunResult], None]] = None,
+    backend: Optional[str] = None,
 ) -> list[RunResult]:
     """Execute initialization runs across CPU cores or available GPUs.
 
     ``on_result`` (optional) is called in the main process with each run's result as soon as that
     run finishes, whichever worker ran it (used for the console progress bar).
+    ``backend`` (optional) is the joblib backend: ``"loky"`` (separate worker processes, the CPU
+    default) or ``"threading"`` (threads in this process, the GPU default). ``None`` keeps those
+    defaults.
     """
+    if backend not in (None, "loky", "threading"):
+        raise ValueError(f"backend must be 'loky', 'threading' or None, got {backend!r}.")
     if trainer_device.type == "cpu":
         max_jobs = _cpu_parallel_jobs(num_inits, n_jobs=n_jobs)
         logger.info(f"Running {num_inits} runs using {max_jobs} parallel jobs on {os.cpu_count()} available CPU cores.")
         return _run_jobs(
             max_jobs,
-            "loky",
+            backend or "loky",
             (delayed(run_callable)(run_index, trainer_device) for run_index in range(num_inits)),
             on_result,
         )
@@ -159,7 +165,7 @@ def run_parallel_initializations(
             max_jobs = _cpu_parallel_jobs(num_inits, n_jobs=n_jobs)
             return _run_jobs(
                 max_jobs,
-                "loky",
+                backend or "loky",
                 (delayed(run_callable)(run_index, cpu_device) for run_index in range(num_inits)),
                 on_result,
             )
@@ -170,7 +176,7 @@ def run_parallel_initializations(
         logger.info(f"Running {num_inits} runs distributed across {num_gpus} GPUs.")
         return _run_jobs(
             max_jobs,
-            "threading",
+            backend or "threading",
             (
                 delayed(run_callable)(run_index, torch.device(f"cuda:{run_index % num_gpus}"))
                 for run_index in range(num_inits)
