@@ -205,7 +205,10 @@ class GPTrainerSingleProcess:
 
     def _train_lbfgs_epoch(self, optimizer, mll) -> float:
         closure = partial(self._lbfgs_step, optimizer=optimizer, mll=mll)
-        loss = optimizer.step(closure)
+        optimizer.step(closure)
+        # torch.optim.LBFGS.step() returns the loss at the START of the step; evaluate the final parameters instead,
+        # otherwise the best restart is chosen by its starting loss.
+        loss = closure()
         if self.scheduler is not None:
             self.scheduler.step()
         return loss.item()

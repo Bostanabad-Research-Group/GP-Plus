@@ -137,6 +137,15 @@ class GPTrainer:
             or self.optimizer_class is torch.optim.LBFGS
             or (isinstance(self.optimizer_class, type) and issubclass(self.optimizer_class, torch.optim.LBFGS))
         )
+        is_torch_lbfgs = self.optimizer_class is torch.optim.LBFGS or (
+            isinstance(self.optimizer_class, type) and issubclass(self.optimizer_class, torch.optim.LBFGS)
+        )
+        if is_torch_lbfgs and "line_search_fn" not in self.optimizer_kwargs:
+            logger.warning(
+                "torch.optim.LBFGS without line_search_fn takes fixed unit steps and, with torch defaults, only "
+                "20 iterations. Consider optimizer_kwargs={'line_search_fn': 'strong_wolfe', 'max_iter': 2000} "
+                "or the default LBFGSScipy."
+            )
         if is_lbfgs_like and self.num_epochs != 1:
             logger.info("Overriding num_epochs=%s to 1 for LBFGS-style optimizer.", self.num_epochs)
             self.num_epochs = 1
