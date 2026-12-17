@@ -24,3 +24,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `LBFGS.step()` returns), so the best restart was picked by its starting loss. The loss of the final
   parameters is now recorded.
 - `GPR` default-kernel warning said `ard_num_dims=None` (single lengthscale); the default uses one lengthscale per input.
+- `gpplus.kernels.AdditiveGaussianKernel`: average of one-input Gaussian kernels, one log10 roughness per input.
+  Meant to be added to the full Gaussian kernel: `LogScale(Gaussian) + LogScale(AdditiveGaussian)`.
