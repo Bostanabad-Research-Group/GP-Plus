@@ -20,9 +20,10 @@ class PowerExponentialKernelFixed(UnconstrainedKernel):
         # power is the exponent parameter (κ)
         super().__init__(**kwargs)
         self.power = power
+        self._spec_args["power"] = float(power)
 
     def forward(self, x1, x2, diag=False, **params):
-        scaling_factors = torch.pow(10, self.lengthscale / self.power)
+        scaling_factors = self.natural_root("lengthscale", self.power)
 
         x1_ = x1.mul(scaling_factors)
         x2_ = x2.mul(scaling_factors)
@@ -62,7 +63,7 @@ class PowerExponentialKernel(UnconstrainedKernel):
         self.initialize(raw_power=self.raw_power_constraint.inverse_transform(value))
 
     def forward(self, x1, x2, diag=False, **params):
-        scaling_factors = torch.pow(10, self.lengthscale / self.power)
+        scaling_factors = self.natural_root("lengthscale", self.power)
 
         x1_ = x1.mul(scaling_factors)
         x2_ = x2.mul(scaling_factors)

@@ -5,7 +5,12 @@ import torch
 from torch.quasirandom import SobolEngine
 
 from ..config import logger
-from .parameter_init_utils import get_initialization_config, initialize_parameter
+from ..constraints import SoftClamp
+from .parameter_init_utils import (
+    find_missing_defaults,
+    get_initialization_config,
+    initialize_parameter,
+)
 
 
 def _make_generator_for_device(device: torch.device, seed: int) -> torch.Generator:
@@ -16,6 +21,17 @@ def _make_generator_for_device(device: torch.device, seed: int) -> torch.Generat
     except TypeError:
         # Backward compatibility for torch builds without device argument support.
         return torch.Generator().manual_seed(seed)
+
+
+def _clamp_into_core(model, name, param):
+    """Keep a linear-space start inside the SoftClamp's identity core, so it is not stuck in a flat tail."""
+    module_path, _, pname = name.rpartition(".")
+    module = model.get_submodule(module_path) if module_path else model
+    c = getattr(module, f"{pname}_constraint", None)
+    if isinstance(c, SoftClamp):
+        lo = float(c.lower_bound + 2 * c.margin)
+        hi = float(c.upper_bound - 2 * c.margin)
+        param.data.clamp_(min=lo, max=hi)
 
 
 class ParameterInitializer(ABC):
@@ -49,6 +65,7 @@ class DefaultParameterInitializer(ParameterInitializer):
         num_inits: int,
         seed: int = None,
         parameter_configs: Optional[Dict[str, Dict[str, Any]]] = None,
+        strict: bool = False,
     ):
         """
         Initialize the default parameter initializer.
@@ -56,7 +73,12 @@ class DefaultParameterInitializer(ParameterInitializer):
         Args:
             num_inits: Total number of initialization runs.
             seed: Random seed for reproducibility.
-            parameter_configs: Optional custom parameter configurations.
+            parameter_configs: Optional custom parameter configurations, keyed by parameter type
+                (``"raw_lengthscale"``, ``"raw_period"``, ...). Values are in the space the kernel stores the
+                parameter in; use methods ``"log_normal"`` / ``"log_uniform"`` to draw linear-space values
+                in log10 units.
+            strict: raise in ``setup`` if a learnable hyperparameter has no start-value recipe
+                (see :func:`gpplus.training.find_missing_defaults`). Default: warn only.
 
         Note:
             This initializer looks at parameter names to determine initialization strategies.
@@ -67,6 +89,7 @@ class DefaultParameterInitializer(ParameterInitializer):
         self.num_params = None
         self.sobol_samples = None
         self.parameter_configs = parameter_configs or {}
+        self.strict = strict
 
     def setup(self, model: torch.nn.Module):
         """
@@ -75,6 +98,17 @@ class DefaultParameterInitializer(ParameterInitializer):
         Excludes '.weight' and '.bias' parameters from Sobol sampling count,
         as these are initialized separately (Xavier uniform for weights, zeros for biases).
         """
+        missing = find_missing_defaults(model, self.parameter_configs)
+        if missing:
+            names = ", ".join(f"{m['name']} (role {m['role']!r})" for m in missing)
+            msg = (
+                f"No default start values for: {names}. Add them with "
+                "gpplus.config.register_parameter_default(role, bounds=..., init=...) or parameter_configs."
+            )
+            if self.strict:
+                raise ValueError(msg)
+            logger.warning(msg)
+
         # Count only parameters that will use Sobol samples (exclude .weight and .bias)
         self.num_params = 0
         for name, param in model.named_parameters():
@@ -162,6 +196,8 @@ class DefaultParameterInitializer(ParameterInitializer):
                     name=name,
                     run_index=run_index,
                 )
+                if config.get("space") == "linear":
+                    _clamp_into_core(model, name, param)
                 new_value = param.data.clone()
 
                 logger.debug(

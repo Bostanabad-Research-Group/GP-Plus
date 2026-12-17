@@ -20,3 +20,5 @@ from .power_exponential_kernel import (
 )
 from .mvmf_kernel import MVMFKernel
 from .log_scale_kernel import LogScaleKernel
+from .periodic_kernel import CosineKernel, PeriodicKernel
+from .matern_kernel import MaternKernel

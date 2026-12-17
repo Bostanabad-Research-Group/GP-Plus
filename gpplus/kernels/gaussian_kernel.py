@@ -1,5 +1,3 @@
-import torch
-
 # from gpytorch.kernels import Kernel
 from ..kernels import UnconstrainedKernel
 
@@ -15,7 +13,7 @@ class GaussianKernel(UnconstrainedKernel):
     def forward(self, x1, x2, diag=False, **params):
         power = 2.0
 
-        scaling_factors = torch.pow(10, self.lengthscale / power)
+        scaling_factors = self.natural_root("lengthscale", power)  # 10**(w/2) in log10 space
 
         x1_ = x1.mul(scaling_factors)
         x2_ = x2.mul(scaling_factors)

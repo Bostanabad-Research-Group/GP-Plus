@@ -3,6 +3,10 @@ from typing import Any, Dict, Optional
 import torch
 
 from ..config import logger
+from ..config.parameter_defaults import _log_version, get_parameter_default
+
+# parameter types handled outside the hyperparameter defaults table
+_NON_HYPER_TYPES = ("projection_matrix", "weight", "bias", "constant")
 
 
 def _make_generator_for_device(device: torch.device, seed: int) -> torch.Generator:
@@ -25,6 +29,8 @@ def get_parameter_type(name: str, param: torch.Tensor) -> str:
         return "raw_outputscale"
     if "raw_noise" in name:
         return "raw_noise"
+    if "raw_period" in name:
+        return "raw_period"
     if "weight" in name and param.dim() >= 2:
         return "weight"
     if "bias" in name and param.dim() == 1:
@@ -33,7 +39,95 @@ def get_parameter_type(name: str, param: torch.Tensor) -> str:
         return "power"
     if "constant" in name:
         return "constant"
+    last = name.rpartition(".")[2]
+    if last.startswith("raw_"):
+        return last  # a hyperparameter of a new kernel, e.g. raw_shift
     return "unknown"
+
+
+def parameter_role(param_type: str) -> str:
+    """``"raw_lengthscale"`` -> ``"lengthscale"`` (the key in ``PARAMETER_DEFAULTS``)."""
+    return param_type[4:] if param_type.startswith("raw_") else param_type
+
+
+def _owner(name: str, model: Optional[torch.nn.Module]):
+    if model is None:
+        return None
+    module_path = name.rpartition(".")[0]
+    try:
+        return model.get_submodule(module_path) if module_path else model
+    except AttributeError:
+        return None
+
+
+def lookup_default(name: str, param_type: str, model: Optional[torch.nn.Module]):
+    """The ``PARAMETER_DEFAULTS`` entry for a parameter (kernel-specific entry first), or None."""
+    return get_parameter_default(parameter_role(param_type), _owner(name, model))
+
+
+def parameter_space(name: str, model: Optional[torch.nn.Module]) -> str:
+    """``"log10"`` or ``"linear"``: how the module that owns ``name`` stores it (default log10)."""
+    if model is None:
+        return "log10"
+    module_path, _, param_name = name.rpartition(".")
+    try:
+        module = model.get_submodule(module_path) if module_path else model
+    except AttributeError:
+        return "log10"
+    fn = getattr(module, "param_space", None)
+    if not callable(fn):
+        return "log10"
+    try:
+        return fn(parameter_role(param_name))
+    except Exception:  # pylint: disable=broad-exception-caught
+        return "log10"
+
+
+def has_default(
+    name: str,
+    param: torch.Tensor,
+    parameter_configs: Optional[Dict[str, Dict[str, Any]]] = None,
+    model: Optional[torch.nn.Module] = None,
+) -> bool:
+    """True if GP+ knows how to start ``name`` (user config, defaults table, or a non-hyperparameter type)."""
+    param_type = get_parameter_type(name, param)
+    if parameter_configs and param_type in parameter_configs:
+        return True
+    if param_type in _NON_HYPER_TYPES:
+        return True
+    return lookup_default(name, param_type, model) is not None
+
+
+def find_missing_defaults(
+    model: torch.nn.Module, parameter_configs: Optional[Dict[str, Dict[str, Any]]] = None
+) -> list:
+    """Learnable hyperparameters with no start-value recipe.
+
+    Returns one dict per parameter: ``name``, ``role`` (the ``PARAMETER_DEFAULTS`` key to add), ``space``,
+    ``shape`` and ``has_constraint``. A GUI can show these and ask for start values and bounds, then call
+    :func:`gpplus.config.register_parameter_default` (or pass ``parameter_configs``).
+    """
+    out = []
+    for name, param in model.named_parameters():
+        if not param.requires_grad or param.numel() == 0:
+            continue
+        if ".weight" in name or ".bias" in name:
+            continue
+        if has_default(name, param, parameter_configs, model):
+            continue
+        param_type = get_parameter_type(name, param)
+        module_path, _, pname = name.rpartition(".")
+        module = model.get_submodule(module_path) if module_path else model
+        out.append(
+            {
+                "name": name,
+                "role": parameter_role(param_type),
+                "space": parameter_space(name, model),
+                "shape": tuple(param.shape),
+                "has_constraint": getattr(module, f"{pname}_constraint", None) is not None,
+            }
+        )
+    return out
 
 
 def _projection_matrix_config(name: str, model: Optional[torch.nn.Module]) -> Dict[str, Any]:
@@ -89,30 +183,25 @@ def get_initialization_config(
     if param_type in parameter_configs:
         config = parameter_configs[param_type].copy()
         config["description"] = f"{param_type} parameter (custom config)"
+        # "units": "log10" marks numbers given in log10 units; for a linear-space parameter they are drawn
+        # in log10 units and mapped with 10**v, so one config works for both spaces.
+        if param_type not in _NON_HYPER_TYPES and param_type != "power":
+            space = parameter_space(name, model)
+            config["space"] = space
+            if config.pop("units", None) == "log10" and space == "linear":
+                config = _log_version(config)
         return config
 
-    if param_type == "raw_lengthscale":
-        is_ard = param.dim() == 2 and param.shape[1] > 1
-        return {
-            "method": "normal",
-            "mean": -2.0,
-            "std": 2.0,
-            "description": f"Lengthscale parameter {'(ARD)' if is_ard else '(single)'} - log scale",
-        }
-    if param_type == "raw_outputscale":
-        return {
-            "method": "normal",
-            "mean": -2.0,
-            "std": 0.5,
-            "description": "Outputscale parameter - log scale",
-        }
-    if param_type == "raw_noise":
-        return {
-            "method": "uniform",
-            "lower": -7.0,
-            "upper": -1.0,
-            "description": "Noise parameter - uniform scale",
-        }
+    # Hyperparameters: start values from the defaults table (gpplus.config.PARAMETER_DEFAULTS),
+    # for the space the owning kernel stores them in (log10 by default, or linear).
+    role = parameter_role(param_type)
+    entry = None if param_type in _NON_HYPER_TYPES else lookup_default(name, param_type, model)
+    if entry is not None:
+        space = parameter_space(name, model)
+        config = entry.init_config(space)
+        config["description"] = f"{role} ({space} space, default)"
+        config["space"] = space
+        return config
     if param_type == "constant":
         return {
             "method": "normal",
@@ -133,19 +222,23 @@ def get_initialization_config(
             "method": "zeros",
             "description": "Neural network bias",
         }
-    if param_type == "power":
-        return {
-            "method": "uniform",
-            "lower": 1.0,
-            "upper": 2.0,
-            "description": "Power kernel parameter (uniform)",
-        }
     if param_type == "projection_matrix":
         return _projection_matrix_config(name, model)
+    if param_type.startswith("raw_"):
+        logger.warning(
+            "No default start values for hyperparameter %r (role %r). Add them with "
+            "gpplus.config.register_parameter_default(%r, bounds=..., init=...) or pass "
+            "parameter_configs={%r: {...}}. Using the old fallback for now.",
+            name,
+            role,
+            role,
+            param_type,
+        )
     return {
         "method": "orthogonal_matrix",
         "gain": 0.1,
         "description": "Unknown parameter",
+        "missing_default": True,
     }
 
 
@@ -232,6 +325,18 @@ def initialize_parameter(
         raw_value = _generate_normal_samples(sample, mean, std)
         param.data = raw_value.to(dtype=param.dtype)
         logger.debug("Direct initialization: %s = %s (constraints built into kernel classes)", name, raw_value)
+        return
+
+    if method == "log_normal":
+        # drawn in log10 units, stored as 10**v (start values for linear-space hyperparameters)
+        v = _generate_normal_samples(sample, config.get("mean", -2.0), config.get("std", 1.5))
+        param.data = torch.pow(10.0, v).to(dtype=param.dtype)
+        return
+
+    if method == "log_uniform":
+        lower = config.get("lower", -6.0)
+        upper = config.get("upper", 3.0)
+        param.data = torch.pow(10.0, lower + (upper - lower) * sample).to(dtype=param.dtype)
         return
 
     if method == "zeros":

@@ -34,6 +34,6 @@ class AdditiveGaussianKernel(UnconstrainedKernel):
             raise NotImplementedError("AdditiveGaussianKernel does not support last_dim_is_batch=True.")
         if diag:
             return torch.ones(*x1.shape[:-1], dtype=x1.dtype, device=x1.device)
-        rough = torch.pow(10.0, self.lengthscale).reshape(-1)  # (D,) or (1,)
+        rough = self.natural("lengthscale").reshape(-1)  # (D,) or (1,)
         d2 = (x1.unsqueeze(-2) - x2.unsqueeze(-3)).pow(2)  # (..., n, m, D)
         return torch.exp(-d2 * rough).mean(-1)

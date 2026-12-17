@@ -4,6 +4,7 @@ import torch
 from gpytorch.priors import Prior
 from linear_operator.operators import to_dense
 
+from ..config.parameter_defaults import default_constraint
 from ..constraints import SoftClamp
 
 # from .kernel import UnconstrainedKernel
@@ -56,6 +57,8 @@ class LogScaleKernel(UnconstrainedKernel):
         >>> covar = covar_module(x)                # LinearOperator with shape (10 x 10)
     """
 
+    extra_hyperparameters = ("outputscale",)
+
     @property
     def is_stationary(self) -> bool:
         # Stationarity is inherited from the base kernel
@@ -66,24 +69,31 @@ class LogScaleKernel(UnconstrainedKernel):
         base_kernel: UnconstrainedKernel,
         outputscale_prior: Optional[Prior] = None,
         outputscale_constraint: Optional[SoftClamp] = None,
+        space=None,
         **kwargs,
     ):
         # Preserve active_dims of the wrapped base kernel
         if base_kernel.active_dims is not None:
             kwargs["active_dims"] = base_kernel.active_dims
 
-        super().__init__(**kwargs)
+        super().__init__(space=space, **kwargs)
+        self._spec_args.pop("ard_num_dims", None)
+        self._spec_args.pop("active_dims", None)
 
-        # default to SoftClamp if user didn't provide a constraint
+        # default bounds come from gpplus.config.PARAMETER_DEFAULTS["outputscale"] (log10: SoftClamp(-5, 4))
         if outputscale_constraint is None:
-            outputscale_constraint = SoftClamp(lower_bound=-5, upper_bound=4, margin=1e-2)
+            outputscale_constraint = default_constraint("outputscale", self.param_space("outputscale"), owner=self)
 
         self.base_kernel = base_kernel
-        # Start at log_outputscale = 0 -> multiplicative scale of 10**0 = 1.0
+        # Start at a multiplicative scale of 1.0 (log10 value 0, or linear value 1)
         self.register_parameter(
             name="raw_outputscale",
             parameter=torch.nn.Parameter(
-                torch.zeros(*self.batch_shape) if len(self.batch_shape) else torch.tensor(0.0)
+                self._neutral_raw(
+                    "outputscale",
+                    outputscale_constraint,
+                    tuple(self.batch_shape) if len(self.batch_shape) else (),
+                )
             ),
         )
 
@@ -123,8 +133,8 @@ class LogScaleKernel(UnconstrainedKernel):
     def forward(self, x1, x2, last_dim_is_batch: bool = False, diag: bool = False, **params):
         orig_output = self.base_kernel.forward(x1, x2, diag=diag, last_dim_is_batch=last_dim_is_batch, **params)
 
-        # use 10**s instead of s
-        multiplier = torch.pow(10.0, self.outputscale)
+        # 10**s in log10 space, s itself in linear space
+        multiplier = self.natural("outputscale")
 
         # Align shapes for broadcasting
         if last_dim_is_batch:
