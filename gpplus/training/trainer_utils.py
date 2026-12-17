@@ -68,6 +68,32 @@ def select_best_run(results: list[RunResult]) -> Optional[RunResult]:
     return min(valid_runs, key=lambda run_result: run_result["loss"])
 
 
+def warn_if_noise_at_lower_bound(model, tol: float = 0.05) -> bool:
+    """Warn when the trained log10 noise sits at its lower SoftClamp bound.
+
+    There the model treats the data as nearly noise-free, which in small data sets often makes the
+    predictive intervals too narrow, even when the data are noisy. Returns True when it warned.
+    """
+    lik = getattr(model, "likelihood", None)
+    c = getattr(getattr(lik, "noise_covar", None), "raw_noise_constraint", None)
+    if c is None or not hasattr(lik, "noise"):
+        return False
+    try:
+        log_noise = float(torch.log10(lik.noise.detach().reshape(-1)[0]))
+    except (RuntimeError, ValueError):
+        return False
+    lower = float(c.lower_bound)
+    if log_noise <= lower + tol:
+        logger.warning(
+            "Trained noise is at its lower bound (log10 noise %.2f, bound %.2f): the model treats the data as "
+            "nearly noise-free and its intervals may be too narrow. Consider averaging the fits from several restarts.",
+            log_noise,
+            lower,
+        )
+        return True
+    return False
+
+
 def _cpu_parallel_jobs(num_inits: int, n_jobs: Optional[int] = None) -> int:
     if n_jobs is not None:
         return min(num_inits, max(1, n_jobs))

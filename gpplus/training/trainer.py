@@ -15,6 +15,7 @@ from .trainer_utils import (
     get_effective_optimizer_kwargs,
     run_parallel_initializations,
     select_best_run,
+    warn_if_noise_at_lower_bound,
 )
 from .training_single_run import GPTrainerSingleProcess
 
@@ -252,6 +253,7 @@ class GPTrainer:
             best_loss = best_run["loss"]
             self.model.load_state_dict(best_run["state_dict"])
             logger.info("Best run found: #%s with loss=%.4f.", best_run["run_index"], best_loss)
+            warn_if_noise_at_lower_bound(self.model)
         else:
             logger.warning("No valid best run found. Model was not updated.")
         return results

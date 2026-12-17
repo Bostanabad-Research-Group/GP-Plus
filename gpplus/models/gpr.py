@@ -63,8 +63,8 @@ class GPR(gpytorch.models.ExactGP):
             input_dim = train_x.shape[-1]
             kernel_module = LogScaleKernel(GaussianKernel(ard_num_dims=input_dim))  # Uses one lengthscale per dimension
             logger.warning(
-                "No kernel_module provided. Using LogScaleKernel(GaussianKernel(ard_num_dims=None)) "
-                f"(single lengthscale; input_dim={input_dim})."
+                "No kernel_module provided. Using LogScaleKernel(GaussianKernel(ard_num_dims=input_dim)) "
+                f"(one lengthscale per input; input_dim={input_dim})."
             )
 
         if not isinstance(train_x, torch.Tensor) or not isinstance(train_y, torch.Tensor):
