@@ -7,3 +7,5 @@ from .stop_conditions import (
     StopCondition,
 )
 from .trainer import GPTrainer
+from .narrow_wide_initializer import NarrowWideParameterInitializer
+from .ensemble import GPEnsemble, build_kernel, fit_gp_ensemble
