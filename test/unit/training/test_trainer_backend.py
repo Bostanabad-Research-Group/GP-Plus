@@ -31,8 +31,17 @@ def test_unknown_backend_is_refused():
 def test_trainer_passes_backend_and_float32():
     x = torch.rand(10, 2, dtype=torch.float64)
     y = torch.sin(3 * x).sum(dim=1)
-    trainer = GPTrainer(GPR(x, y), num_inits=2, seed=0, num_epochs=3, n_jobs=2, backend="threading",
-                        dtype=torch.float32, optimizer_class=torch.optim.Adam, optimizer_kwargs={"lr": 0.01})
+    trainer = GPTrainer(
+        GPR(x, y),
+        num_inits=2,
+        seed=0,
+        num_epochs=3,
+        n_jobs=2,
+        backend="threading",
+        dtype=torch.float32,
+        optimizer_class=torch.optim.Adam,
+        optimizer_kwargs={"lr": 0.01},
+    )
     assert trainer.backend == "threading"
     results = trainer.train()
     assert len(results) == 2

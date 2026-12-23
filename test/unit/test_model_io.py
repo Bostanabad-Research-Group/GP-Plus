@@ -74,9 +74,7 @@ def test_model_roundtrip(tmp_path):
 
 
 def test_kernel_roundtrip_keeps_constraints_and_frozen(tmp_path):
-    k = LogScaleKernel(
-        GaussianKernel(ard_num_dims=3, lengthscale_constraint=gpplus.constraints.SoftClamp(-3.0, 1.0))
-    )
+    k = LogScaleKernel(GaussianKernel(ard_num_dims=3, lengthscale_constraint=gpplus.constraints.SoftClamp(-3.0, 1.0)))
     k.base_kernel.raw_lengthscale.requires_grad_(False)
     path = save_kernel(k, tmp_path / "k.json", include_values=False)
     k2 = load_kernel(path)
