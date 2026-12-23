@@ -17,8 +17,6 @@ configure_logger(logging.ERROR)
 torch.set_default_dtype(torch.float64)
 
 
-
-
 def test_build_kernel_variants():
     assert isinstance(build_kernel("gaussian", 2), LogScaleKernel)
     k = build_kernel("gaussian+additive", 2)
@@ -28,8 +26,10 @@ def test_build_kernel_variants():
 
 def _model(x, y):
     lik = LogGaussianLikelihood(noise_constraint=SoftClamp(-7.0, -1.0, margin=1e-2))
-    kern = LogScaleKernel(GaussianKernel(ard_num_dims=x.shape[-1], lengthscale_constraint=SoftClamp(-6.0, 3.0)),
-                          outputscale_constraint=SoftClamp(-5.0, 4.0))
+    kern = LogScaleKernel(
+        GaussianKernel(ard_num_dims=x.shape[-1], lengthscale_constraint=SoftClamp(-6.0, 3.0)),
+        outputscale_constraint=SoftClamp(-5.0, 4.0),
+    )
     return GPR(x, y, likelihood=lik, kernel_module=kern)
 
 
@@ -43,7 +43,8 @@ def test_narrow_wide_starts():
         init.initialize(m, i)
         (narrow if i < 4 else wide).append(m.covar_module.base_kernel.lengthscale.detach().clone())
         if i < 4:  # narrow: middle of the bounds
-            assert abs(float(m.likelihood.noise_covar.raw_noise_constraint.transform(m.likelihood.noise_covar.raw_noise)) + 4) < 1
+            noise_covar = m.likelihood.noise_covar
+            assert abs(float(noise_covar.raw_noise_constraint.transform(noise_covar.raw_noise)) + 4) < 1
             assert (m.covar_module.base_kernel.lengthscale + 1.5).abs().max() < 1
     assert torch.stack(wide).std() > torch.stack(narrow).std()
     init.initialize(m, 0)
@@ -62,8 +63,6 @@ def test_target_transform_roundtrip_and_jacobian():
         eps = 1e-6  # numerical Jacobian
         jac = torch.log((t.transform(y + eps) - t.transform(y - eps)) / (2 * eps)).sum()
         assert math.isclose(float(jac), t.log_jacobian, rel_tol=1e-5)
-
-
 
 
 def test_single_member_interval_is_gaussian_interval():

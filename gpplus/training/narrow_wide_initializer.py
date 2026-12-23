@@ -82,4 +82,5 @@ class NarrowWideParameterInitializer(DefaultParameterInitializer):
                     continue
                 c = _constraint_of(model, name)
                 if isinstance(c, SoftClamp):
-                    param.data.clamp_(min=float(c.lower_bound) + self.clip_pad, max=float(c.upper_bound) - self.clip_pad)
+                    lower, upper = float(c.lower_bound) + self.clip_pad, float(c.upper_bound) - self.clip_pad
+                    param.data.clamp_(min=lower, max=upper)

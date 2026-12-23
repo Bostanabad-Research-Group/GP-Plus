@@ -72,8 +72,13 @@ class GPEnsemble:
             seen.add(key)
             m.eval()
             self.members.append(
-                dict(model=m, transform=transform, loss=r["loss"], run_index=r["run_index"],
-                     log_post=-n * r["loss"] + transform.log_jacobian)
+                dict(
+                    model=m,
+                    transform=transform,
+                    loss=r["loss"],
+                    run_index=r["run_index"],
+                    log_post=-n * r["loss"] + transform.log_jacobian,
+                )
             )
         return self
 
@@ -107,16 +112,20 @@ class GPEnsemble:
         z = _Z95 if alpha == 0.05 else math.sqrt(2.0) * float(torch.erfinv(torch.tensor(1.0 - alpha)))
 
         def quantile(p, sign):
-            ends = torch.stack([self.members[i]["transform"].inverse(comps[i][0] + sign * z * comps[i][1], safe=False)
-                                for i in keep])
+            ends = torch.stack(
+                [self.members[i]["transform"].inverse(comps[i][0] + sign * z * comps[i][1], safe=False) for i in keep]
+            )
             lo, hi = ends.min(0).values, ends.max(0).values
             if len(keep) == 1:
                 return lo
             lo, hi = lo - 1e-9 * (1 + lo.abs()), hi + 1e-9 * (1 + hi.abs())
             for _ in range(iters):
                 mid = (lo + hi) / 2
-                F = sum(wk[j] * torch.special.ndtr((self.members[i]["transform"].cdf_argument(mid) - comps[i][0]) / comps[i][1])
-                        for j, i in enumerate(keep))
+                F = 0.0
+                for j, i in enumerate(keep):
+                    mean, std = comps[i]
+                    standardized = (self.members[i]["transform"].cdf_argument(mid) - mean) / std
+                    F = F + wk[j] * torch.special.ndtr(standardized)
                 lo, hi = torch.where(F < p, mid, lo), torch.where(F < p, hi, mid)
             return (lo + hi) / 2
 
@@ -132,6 +141,7 @@ def _identity_transform(y):
 
 def build_kernel(kernel: str, num_inputs: int, lengthscale_bounds=(-6.0, 3.0), outputscale_bounds=(-5.0, 4.0)):
     """``"gaussian"``: LogScale(Gaussian ARD). ``"gaussian+additive"``: that plus LogScale(AdditiveGaussian)."""
+
     def scaled(base):
         return LogScaleKernel(base, outputscale_constraint=SoftClamp(*outputscale_bounds, margin=1e-2))
 
@@ -184,8 +194,13 @@ def fit_gp_ensemble(
     for kind in kinds:
         tr = TargetTransform(kind).fit(y)
         lik = LogGaussianLikelihood(noise_constraint=SoftClamp(*noise_bounds, margin=1e-2))
-        model = GPR(x, tr.transform(y), likelihood=lik, mean_module=gpytorch.means.ConstantMean(),
-                    kernel_module=build_kernel(kernel, x.shape[-1]))
+        model = GPR(
+            x,
+            tr.transform(y),
+            likelihood=lik,
+            mean_module=gpytorch.means.ConstantMean(),
+            kernel_module=build_kernel(kernel, x.shape[-1]),
+        )
         trainer = GPTrainer(model, num_inits=per, seed=seed, initializer_class=initializer_class, **trainer_kwargs)
         results = trainer.train()
         ens.add_trainer_results(trainer.model, results, tr)

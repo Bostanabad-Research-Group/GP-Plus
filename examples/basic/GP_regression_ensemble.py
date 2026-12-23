@@ -1,7 +1,8 @@
 """Averaged restarts, both target options and the additive kernel in one call.
 
-    python examples/basic/GP_regression_ensemble.py
+python examples/basic/GP_regression_ensemble.py
 """
+
 import torch
 
 from gpplus.training import fit_gp_ensemble
@@ -25,5 +26,7 @@ if __name__ == "__main__":
 
     y_test = f(x_test)
     print(f"{len(ens.members)} fits in the average")
-    print(f"RRMSE {rrmse(y_test, mean):.3f}   NIS {nis(y_test, lower, upper):.3f}   "
-          f"coverage {interval_coverage(y_test, lower, upper):.2f}")
+    print(
+        f"RRMSE {rrmse(y_test, mean):.3f}   NIS {nis(y_test, lower, upper):.3f}   "
+        f"coverage {interval_coverage(y_test, lower, upper):.2f}"
+    )
