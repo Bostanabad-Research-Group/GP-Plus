@@ -19,7 +19,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `LBFGS.step()` returns), so the best restart was picked by its starting loss. The loss of the final
   parameters is now recorded.
 - `GPR` default-kernel warning said `ard_num_dims=None` (single lengthscale); the default uses one lengthscale per input.
-
-
-- Metrics in `gpplus.utils`: `rrmse` (RMSE divided by the test targets' standard deviation), `nis` (95% interval
-  score divided by the test targets' standard deviation) and `interval_coverage`.
