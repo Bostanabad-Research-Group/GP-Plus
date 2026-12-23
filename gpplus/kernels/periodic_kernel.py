@@ -1,3 +1,15 @@
+"""Periodic and cosine kernels with GP+'s log10 parameterization.
+
+* :class:`PeriodicKernel`: ``exp(-2 sum_d 10**w_d sin^2(pi (x_d - x'_d) / 10**rho_d))``, hyperparameters
+  ``raw_lengthscale`` (log10 roughness ``w``) and ``raw_period`` (log10 period ``rho``).
+* :class:`CosineKernel`: ``prod_d cos(2 pi (x_d - x'_d) / 10**rho_d)``, hyperparameter ``raw_period``.
+
+``kernel.period`` is the stored value (log10 by default, like ``kernel.lengthscale``); ``kernel.period_value``
+is the period in input units. ``space="linear"`` (or ``space={"period": "linear"}``) stores plain values instead.
+Default bounds and start values come from :data:`gpplus.config.PARAMETER_DEFAULTS`. Both kernels support
+``ard_num_dims`` (one value per input) and ``batch_shape``.
+"""
+
 import math
 
 import torch

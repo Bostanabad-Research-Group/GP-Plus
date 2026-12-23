@@ -93,7 +93,7 @@ def _log_version(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return cfg
 
 
-# Built-in roles. Values match GP+'s long-standing defaults, so log10 models train exactly as before.
+# Built-in roles: GP+'s default bounds and start values.
 PARAMETER_DEFAULTS: Dict[str, ParameterDefault] = {
     "lengthscale": ParameterDefault(
         bounds=(-5.0, 3.0),

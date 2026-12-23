@@ -1,3 +1,11 @@
+"""Additive Gaussian kernel: the average of one-input Gaussian kernels.
+
+``k(x, x') = (1/D) sum_d exp(-10**w_d (x_d - x'_d)**2)``, with one log10 roughness ``w_d`` per input
+(``raw_lengthscale``, GP+'s convention as in :class:`~gpplus.kernels.GaussianKernel`). It captures effects of one
+input at a time and is usually added to a full Gaussian kernel, each with its own output scale:
+``LogScaleKernel(GaussianKernel(ard_num_dims=D)) + LogScaleKernel(AdditiveGaussianKernel(ard_num_dims=D))``.
+"""
+
 import torch
 
 from ..kernels import UnconstrainedKernel

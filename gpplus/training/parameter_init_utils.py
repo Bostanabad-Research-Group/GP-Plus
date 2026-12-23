@@ -1,3 +1,11 @@
+"""Start values for GP+ hyperparameters.
+
+Maps parameter names to types (:func:`get_parameter_type`), looks up each hyperparameter's start-value recipe in
+:data:`gpplus.config.PARAMETER_DEFAULTS` for the space its kernel stores it in (:func:`get_initialization_config`),
+lists hyperparameters without one (:func:`find_missing_defaults`) and draws values (:func:`initialize_parameter`,
+methods such as ``normal``, ``uniform``, ``log_normal``, ``log_uniform`` and the projection-matrix methods).
+"""
+
 from typing import Any, Dict, Optional
 
 import torch

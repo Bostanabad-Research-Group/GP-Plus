@@ -1,3 +1,9 @@
+"""Matern kernel with GP+'s log10 roughness.
+
+``r = sqrt(sum_d 10**w_d (x_d - x'_d)**2)``; ``nu`` is fixed at 0.5, 1.5 or 2.5 and gives the usual closed forms
+(see :class:`MaternKernel`). ``raw_lengthscale`` holds ``w`` (log10 by default; ``space="linear"`` stores ``10**w``).
+"""
+
 import math
 
 import torch

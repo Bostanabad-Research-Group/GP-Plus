@@ -1,3 +1,10 @@
+"""Output scale wrapper for GP+ kernels.
+
+:class:`LogScaleKernel` multiplies a base kernel by ``10**s``, with ``s`` the log10 output scale
+(``raw_outputscale``; ``space="linear"`` stores the scale itself). Default bounds come from
+:data:`gpplus.config.PARAMETER_DEFAULTS` (``outputscale``).
+"""
+
 from typing import Optional
 
 import torch

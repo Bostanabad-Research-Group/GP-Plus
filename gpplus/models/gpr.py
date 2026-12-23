@@ -1,3 +1,10 @@
+"""Exact GP regression model.
+
+:class:`GPR` is a GPyTorch ``ExactGP`` with GP+ defaults: ``LogScaleKernel(GaussianKernel(ard_num_dims=D))``,
+a constant mean and :class:`~gpplus.likelihoods.LogGaussianLikelihood`, each replaceable. ``save`` / ``load`` store
+and restore the trained weights.
+"""
+
 import os
 
 import gpytorch

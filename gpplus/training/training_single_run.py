@@ -1,3 +1,10 @@
+"""One training restart.
+
+:class:`GPTrainerSingleProcess` trains one model from its current start values with the chosen optimizer and loss,
+and returns the final loss and the trained state. For ``torch.optim.LBFGS`` the loss of the final parameters is
+recorded (``step()`` returns the loss at the start of the step).
+"""
+
 import copy
 from functools import partial
 from typing import List, Optional

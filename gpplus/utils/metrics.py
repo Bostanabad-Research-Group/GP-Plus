@@ -1,3 +1,12 @@
+"""Accuracy and interval metrics for test predictions.
+
+* :func:`rrmse`: RMSE divided by the standard deviation of the test targets (0 is perfect, 1 is no better than
+  predicting the mean).
+* :func:`nis`: the interval score of a central ``1 - alpha`` interval (its width plus ``2 / alpha`` times how far
+  points fall outside it), averaged and divided by the standard deviation of the test targets. Lower is better.
+* :func:`interval_coverage`: the share of test targets inside the interval.
+"""
+
 import torch
 
 

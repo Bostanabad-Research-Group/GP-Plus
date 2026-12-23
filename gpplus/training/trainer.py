@@ -1,3 +1,11 @@
+"""Multi-restart training of GP+ models.
+
+:class:`GPTrainer` trains ``num_inits`` restarts from different start values (in parallel worker processes by
+default, or threads with ``backend="threading"``), keeps the restart with the lowest loss and loads it into the
+model. Options include the optimizer (``LBFGSScipy`` by default), the loss (``mll_class``), a console progress line
+(``progress=True``) and a warning when the trained noise ends at its lower bound.
+"""
+
 import copy
 from typing import List, Optional
 

@@ -1,3 +1,10 @@
+"""Initializers that set the hyperparameters at the start of each training restart.
+
+:class:`DefaultParameterInitializer` draws one start per restart for every hyperparameter, spread with a scrambled
+Sobol sequence, from the recipes in :mod:`gpplus.training.parameter_init_utils` or from user ``parameter_configs``.
+With ``strict=True`` it raises when a hyperparameter has no recipe; otherwise it logs a warning.
+"""
+
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 

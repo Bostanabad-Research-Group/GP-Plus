@@ -1,3 +1,9 @@
+"""Power exponential kernels with GP+'s log10 roughness.
+
+``k(x, x') = exp(-sum_d 10**w_d |x_d - x'_d|**p)`` with ``1 <= p <= 2``: :class:`PowerExponentialKernelFixed` keeps
+``p`` fixed, :class:`PowerExponentialKernel` learns it (``raw_power``).
+"""
+
 import torch
 from gpytorch.constraints import Interval
 

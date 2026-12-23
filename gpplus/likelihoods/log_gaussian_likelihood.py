@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Gaussian likelihood with the noise variance stored in log10 units.
+
+:class:`LogGaussianLikelihood` uses :class:`LogScaleHomoskedasticNoise`, where the noise variance is ``10**v``
+(``raw_noise`` holds ``v`` through a SoftClamp, by default between -7 and 3). ``space="linear"`` stores the noise
+variance itself, as GPyTorch does.
+"""
 
 import warnings
 from typing import Any, Optional

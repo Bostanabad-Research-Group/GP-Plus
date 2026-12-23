@@ -1,3 +1,14 @@
+"""Base class for GP+ kernels.
+
+:class:`UnconstrainedKernel` stores every hyperparameter as a raw value passed through a constraint (by default a
+:class:`~gpplus.constraints.SoftClamp`, an identity inside its bounds with soft tails). The constrained value is
+in log10 units by default, so a kernel uses ``10**value``; ``space="linear"`` (or a dict per hyperparameter, e.g.
+``{"period": "linear"}``) stores the plain value instead. Subclasses read hyperparameters with
+:meth:`~UnconstrainedKernel.natural` (natural units) or :meth:`~UnconstrainedKernel.natural_root`, and register
+extra ones with ``_register_hyperparameter``, which takes its default bounds from
+:data:`gpplus.config.PARAMETER_DEFAULTS`. :meth:`~UnconstrainedKernel.covar_dist` computes (squared) distances.
+"""
+
 import warnings
 from typing import Optional, Tuple
 

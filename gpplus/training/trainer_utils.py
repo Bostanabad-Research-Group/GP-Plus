@@ -1,3 +1,10 @@
+"""Helpers for :class:`~gpplus.training.GPTrainer`.
+
+Run results and errors, default optimizer settings, picking the best run, the noise-at-lower-bound warning
+(:func:`warn_if_noise_at_lower_bound`), running the restarts in parallel (:func:`run_parallel_initializations`,
+with an optional per-run callback and joblib backend) and the early-stop checks.
+"""
+
 import inspect
 import os
 from typing import Any, Callable, Optional, TypedDict

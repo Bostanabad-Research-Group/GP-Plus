@@ -1,3 +1,9 @@
+"""Gaussian (squared exponential) kernel with GP+'s log10 roughness.
+
+``k(x, x') = exp(-sum_d 10**w_d (x_d - x'_d)**2)``, with ``w`` stored in ``raw_lengthscale`` (one value per input
+with ``ard_num_dims``).
+"""
+
 # from gpytorch.kernels import Kernel
 from ..kernels import UnconstrainedKernel
 
