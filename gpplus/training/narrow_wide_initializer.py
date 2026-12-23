@@ -24,10 +24,17 @@ def _constraint_of(model, name):
 class NarrowWideParameterInitializer(DefaultParameterInitializer):
     """Half narrow starts, half wide starts.
 
-    Narrow starts (the first ``num_narrow`` runs, default half): every hyperparameter starts near
-    the middle of its bounds. A draw ``z ~ N(0, 0.1)`` is mapped to ``lower + (upper - lower) * sigmoid(z)``,
-    so with lengthscale bounds [-6, 3], outputscale [-5, 4] and noise [-7, -1] the starts are about
-    -1.5, -0.5 and -4 (log10), each +/- about 0.2. The mean constant starts at N(0, 0.1).
+    Narrow starts (the first ``num_narrow`` runs, default half): the lengthscale, output scale and noise
+    start near the middle of *their own* SoftClamp bounds. A draw ``z ~ N(0, 0.1)`` is mapped to
+    ``lower + (upper - lower) * sigmoid(z)``. The mean constant starts at N(0, 0.1). Other hyperparameters
+    (for example a period) get GP+'s default start values, as in a wide run.
+
+    The narrow starts therefore depend on the bounds. With the bounds :func:`fit_gp_ensemble` sets
+    (lengthscale [-6, 3], output scale [-5, 4], noise [-7, -1]) they are about -1.5, -0.5 and -4 (log10),
+    each +/- about 0.2, the starts fit_gp_ensemble uses. With GP+'s default bounds (lengthscale
+    [-5, 3], output scale [-5, 4], noise [-7, 3]) they are about -1, -0.5 and -2, so the noise starts near
+    1e-2. To get fit_gp_ensemble's starts in your own model, give the noise ``SoftClamp(-7, -1)`` and the
+    lengthscale ``SoftClamp(-6, 3)``, or use :func:`fit_gp_ensemble`.
 
     Wide starts (the other runs): Sobol draws from ``WIDE_CONFIGS``: lengthscale N(-1.5, 2),
     noise N(-4, 0.2), outputscale N(-2, 0.3), constant N(0, 0.1); draws outside the SoftClamp
@@ -60,6 +67,10 @@ class NarrowWideParameterInitializer(DefaultParameterInitializer):
         return model
 
     def _initialize_narrow(self, model, run_index):
+        # Every hyperparameter first gets GP+'s default start (so ones not set below, such as a period, are
+        # drawn as in a wide run rather than left at whatever value the model holds); then the lengthscale,
+        # output scale, noise and mean constant are set to their narrow starts.
+        DefaultParameterInitializer.initialize(self, model, run_index)
         rng = torch.Generator().manual_seed((0 if self.seed is None else int(self.seed)) + int(run_index) * 10007)
         with torch.no_grad():
             for name, param in model.named_parameters():
