@@ -1,3 +1,11 @@
+"""Start values in two regimes: narrow and wide.
+
+:class:`NarrowWideParameterInitializer` starts the first ``num_narrow`` restarts (default half) near the middle of
+each hyperparameter's own bounds and the rest from wide distributions (``WIDE_CONFIGS``), so a multi-restart
+training explores both smooth and rough fits. Use it with ``GPTrainer(initializer_class=...)``; it is the default
+initializer of :func:`gpplus.training.fit_gp_ensemble`.
+"""
+
 from typing import Any, Dict, Optional
 
 import torch
@@ -67,9 +75,7 @@ class NarrowWideParameterInitializer(DefaultParameterInitializer):
         return model
 
     def _initialize_narrow(self, model, run_index):
-        # Every hyperparameter first gets GP+'s default start (so ones not set below, such as a period, are
-        # drawn as in a wide run rather than left at whatever value the model holds); then the lengthscale,
-        # output scale, noise and mean constant are set to their narrow starts.
+        # Default starts first, so hyperparameters not set below (for example a period) are drawn too.
         DefaultParameterInitializer.initialize(self, model, run_index)
         rng = torch.Generator().manual_seed((0 if self.seed is None else int(self.seed)) + int(run_index) * 10007)
         with torch.no_grad():

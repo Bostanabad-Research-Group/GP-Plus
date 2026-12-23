@@ -1,3 +1,10 @@
+"""Target transforms with an exact Jacobian.
+
+:class:`TargetTransform` standardizes the targets (``kind="standardize"``) or takes ``log(y + C)`` first
+(``kind="log"``, with ``C`` chosen so negative targets are allowed), keeps ``log_jacobian`` so the evidence of
+models trained on different transforms can be compared, and maps predictions back with :meth:`~TargetTransform.inverse`.
+"""
+
 import math
 
 import torch

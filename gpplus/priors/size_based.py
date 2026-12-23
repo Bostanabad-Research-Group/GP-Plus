@@ -1,3 +1,9 @@
+"""A lengthscale prior that scales with the number of inputs.
+
+:func:`size_based_lengthscale_prior` returns ``NormalPrior(-log10(D), std)`` on GP+'s log10 roughness, so models
+with more inputs expect a smoother dependence on each input. Optional; pass it as ``lengthscale_prior``.
+"""
+
 import math
 
 from gpytorch.priors import NormalPrior
