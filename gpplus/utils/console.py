@@ -233,10 +233,7 @@ class RestartProgress(Spinner):
         filled = int(round(fraction * self.bar_width))
         full, empty = ("█", "░") if self._frames is _UNICODE_FRAMES else ("#", "-")
         bar = full * filled + empty * (self.bar_width - filled)
-        return (
-            f"{self.message}  {self.done}/{self.total} restarts [{bar}] {fraction:4.0%}"
-            f"{self._sep}{self._summary()}"
-        )
+        return f"{self.message}  {self.done}/{self.total} restarts [{bar}] {fraction:4.0%}{self._sep}{self._summary()}"
 
     def _start_text(self) -> str:
         return f"{self.message}: {self.total} restarts started"
