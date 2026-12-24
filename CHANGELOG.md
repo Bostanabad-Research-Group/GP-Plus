@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DefaultParameterInitializer(strict=True)` raises on them, otherwise a warning is logged.
 - Start-value methods `log_normal` / `log_uniform` (drawn in log10 units, stored as 10**v), and `"units": "log10"`
   in a user config so one config works for log10 and linear parameters.
-- `gpplus.model_io`: `save_model` / `load_model`, `save_kernel` / `load_kernel`, `save_init_config` /
+- `gpplus.utils.model_saving`: `save_model` / `load_model`, `save_kernel` / `load_kernel`, `save_init_config` /
   `load_init_config` as plain JSON (structure, spaces, bounds, start-value setup, optional trained values).
   Custom kernels are stored by import path; a bare name saves to the user library (`~/.gpplus/library`).
 - `GPTrainer(backend="loky" | "threading")`: joblib backend for the restarts (default None keeps loky on CPU,

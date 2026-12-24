@@ -59,7 +59,7 @@ class UnconstrainedKernel(Kernel):
 
         roles = (("lengthscale",) if self.has_lengthscale else ()) + tuple(self.extra_hyperparameters)
         self._param_spaces = resolve_spaces(space, roles)
-        # constructor arguments, used by gpplus.model_io to save and rebuild the kernel
+        # constructor arguments, used by gpplus.utils.model_saving to save and rebuild the kernel
         self._spec_args = {
             "ard_num_dims": ard_num_dims,
             "active_dims": None if active_dims is None else [int(i) for i in active_dims.tolist()],

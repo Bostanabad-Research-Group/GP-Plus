@@ -8,7 +8,9 @@ import torch
 import gpplus
 from gpplus.kernels import CosineKernel, GaussianKernel, LogScaleKernel, MVMFKernel, PeriodicKernel
 from gpplus.likelihoods import LogGaussianLikelihood
-from gpplus.model_io import (
+from gpplus.models import GPR
+from gpplus.training import DefaultParameterInitializer
+from gpplus.utils.model_saving import (
     library_dir,
     list_library,
     load_init_config,
@@ -18,8 +20,6 @@ from gpplus.model_io import (
     save_kernel,
     save_model,
 )
-from gpplus.models import GPR
-from gpplus.training import DefaultParameterInitializer
 
 try:
     from gpplus.training import NarrowWideParameterInitializer
