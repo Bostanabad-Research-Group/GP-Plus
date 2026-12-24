@@ -15,6 +15,9 @@ from ..config.parameter_defaults import _log_version, get_parameter_default
 
 # parameter types handled outside the hyperparameter defaults table
 _NON_HYPER_TYPES = ("projection_matrix", "weight", "bias", "constant")
+# roles that had start values before the defaults table; modules from outside GP+ (e.g. GPyTorch's own kernels)
+# get only these from the table, so they start exactly as before
+_LEGACY_ROLES = ("lengthscale", "outputscale", "noise", "power")
 
 
 def _make_generator_for_device(device: torch.device, seed: int) -> torch.Generator:
@@ -68,9 +71,21 @@ def _owner(name: str, model: Optional[torch.nn.Module]):
         return None
 
 
+def _is_gpplus_module(module) -> bool:
+    """A GP+ kernel, likelihood or other module (as opposed to e.g. GPyTorch's own kernels)."""
+    return callable(getattr(module, "param_space", None)) or type(module).__module__.startswith("gpplus.")
+
+
 def lookup_default(name: str, param_type: str, model: Optional[torch.nn.Module]):
-    """The ``PARAMETER_DEFAULTS`` entry for a parameter (kernel-specific entry first), or None."""
-    return get_parameter_default(parameter_role(param_type), _owner(name, model))
+    """The ``PARAMETER_DEFAULTS`` entry for a parameter (kernel-specific entry first), or None.
+
+    A parameter of a module from outside GP+ only gets the entries for lengthscale, output scale, noise and power,
+    without kernel-specific rows, so such models start as they did before the table."""
+    role = parameter_role(param_type)
+    owner = _owner(name, model)
+    if owner is not None and not _is_gpplus_module(owner):
+        return get_parameter_default(role) if role in _LEGACY_ROLES else None
+    return get_parameter_default(role, owner)
 
 
 def parameter_space(name: str, model: Optional[torch.nn.Module]) -> str:
@@ -232,7 +247,7 @@ def get_initialization_config(
         }
     if param_type == "projection_matrix":
         return _projection_matrix_config(name, model)
-    if param_type.startswith("raw_"):
+    if param_type.startswith("raw_") and _is_gpplus_module(_owner(name, model) or model):
         logger.warning(
             "No default start values for hyperparameter %r (role %r). Add them with "
             "gpplus.config.register_parameter_default(%r, bounds=..., init=...) or pass "
