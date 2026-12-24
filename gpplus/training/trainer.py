@@ -1,3 +1,11 @@
+"""Multi-restart training of GP+ models.
+
+:class:`GPTrainer` trains ``num_inits`` restarts from different start values (in parallel worker processes by
+default, or threads with ``backend="threading"``), keeps the restart with the lowest loss and loads it into the
+model. Options include the optimizer (``LBFGSScipy`` by default), the loss (``mll_class``), the joblib backend and a
+warning when the trained noise ends at its lower bound.
+"""
+
 import copy
 from typing import List, Optional
 
@@ -15,6 +23,7 @@ from .trainer_utils import (
     get_effective_optimizer_kwargs,
     run_parallel_initializations,
     select_best_run,
+    warn_if_noise_at_lower_bound,
 )
 from .training_single_run import GPTrainerSingleProcess
 
@@ -39,6 +48,7 @@ class GPTrainer:
         stop_conditions: Optional[List[StopCondition]] = None,
         min_epochs: int = 0,
         n_jobs: Optional[int] = None,
+        backend: Optional[str] = None,
         inner_max_num_threads: Optional[int] = 1,
         dtype: torch.dtype = torch.float64,
     ):
@@ -63,7 +73,9 @@ class GPTrainer:
             device: Target device string (falls back to CPU if CUDA is unavailable).
             stop_conditions: Optional early-stop conditions. Defaults are applied when omitted.
             min_epochs: Minimum epochs before stop conditions can terminate a run.
-            n_jobs: Optional parallel job cap used by run dispatch.
+            n_jobs: Optional parallel job cap used by run dispatch (1 runs the restarts one after another).
+            backend: joblib backend for the restarts: "loky" (worker processes) or "threading"
+                (threads). None: loky on CPU, threading on GPUs.
             inner_max_num_threads: Optional torch thread cap per run worker.
             dtype: Tensor dtype used for model and training data.
         """
@@ -87,6 +99,7 @@ class GPTrainer:
         self.scheduler_kwargs = scheduler_kwargs or {}
         self.min_epochs = min_epochs
         self.n_jobs = n_jobs
+        self.backend = backend
         self.inner_max_num_threads = inner_max_num_threads
 
         if stop_conditions is None:
@@ -137,6 +150,15 @@ class GPTrainer:
             or self.optimizer_class is torch.optim.LBFGS
             or (isinstance(self.optimizer_class, type) and issubclass(self.optimizer_class, torch.optim.LBFGS))
         )
+        is_torch_lbfgs = self.optimizer_class is torch.optim.LBFGS or (
+            isinstance(self.optimizer_class, type) and issubclass(self.optimizer_class, torch.optim.LBFGS)
+        )
+        if is_torch_lbfgs and "line_search_fn" not in self.optimizer_kwargs:
+            logger.warning(
+                "torch.optim.LBFGS without line_search_fn takes fixed unit steps and, with torch defaults, only "
+                "20 iterations. Consider optimizer_kwargs={'line_search_fn': 'strong_wolfe', 'max_iter': 2000} "
+                "or the default LBFGSScipy."
+            )
         if is_lbfgs_like and self.num_epochs != 1:
             logger.info("Overriding num_epochs=%s to 1 for LBFGS-style optimizer.", self.num_epochs)
             self.num_epochs = 1
@@ -224,6 +246,7 @@ class GPTrainer:
             trainer_device=self.device,
             run_callable=self._train_single_process_safe,
             n_jobs=self.n_jobs,
+            backend=self.backend,
         )
         logger.info("Training completed.")
         return results
@@ -243,6 +266,7 @@ class GPTrainer:
             best_loss = best_run["loss"]
             self.model.load_state_dict(best_run["state_dict"])
             logger.info("Best run found: #%s with loss=%.4f.", best_run["run_index"], best_loss)
+            warn_if_noise_at_lower_bound(self.model)
         else:
             logger.warning("No valid best run found. Model was not updated.")
         return results

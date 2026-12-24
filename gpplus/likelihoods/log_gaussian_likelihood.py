@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Gaussian likelihood with the noise variance stored in log10 units.
+
+:class:`LogGaussianLikelihood` uses :class:`LogScaleHomoskedasticNoise`, where the noise variance is ``10**v``
+(``raw_noise`` holds ``v`` through a SoftClamp, by default between -7 and 3). ``space="linear"`` stores the noise
+variance itself, as GPyTorch does.
+"""
 
 import warnings
 from typing import Any, Optional
@@ -10,6 +16,7 @@ from gpytorch.likelihoods.noise_models import _HomoskedasticNoiseBase
 from gpytorch.priors import Prior
 from torch import Tensor
 
+from ..config.parameter_defaults import check_space, default_constraint, to_natural
 from ..constraints import SoftClamp
 
 
@@ -26,15 +33,24 @@ class LogScaleHomoskedasticNoise(_HomoskedasticNoiseBase):
         noise_prior: Optional[Prior] = None,
         noise_constraint: Optional[SoftClamp] = None,
         batch_shape: torch.Size = torch.Size(),
+        space: str = "log10",
         **kwargs: Any,
     ) -> None:
-        # Default constraint for log noise (allows noise from 0.0000001 to 1000)
+        # space "log10" (default): noise = 10**v; "linear": noise = v (GPyTorch style, no transform)
+        self._noise_space = check_space(space)
+        # Default bounds from gpplus.config.PARAMETER_DEFAULTS["noise"]: log10 SoftClamp(-7, 3), noise 1e-7 to 1000
         if noise_constraint is None:
-            noise_constraint = SoftClamp(lower_bound=-7.0, upper_bound=3.0)
+            noise_constraint = default_constraint("noise", space)
 
         # Call parent constructor with our custom constraint
         # We'll override the constraint after initialization
         super().__init__(noise_prior=noise_prior, noise_constraint=noise_constraint, batch_shape=batch_shape, **kwargs)
+        if space == "linear":
+            with torch.no_grad():
+                self.raw_noise.data = noise_constraint.inverse_transform(torch.ones_like(self.raw_noise.data))
+
+    def param_space(self, role: str = "noise") -> str:
+        return self._noise_space
 
     def _noise_param(self, m):
         """Get the noise parameter from the model."""
@@ -46,8 +62,8 @@ class LogScaleHomoskedasticNoise(_HomoskedasticNoiseBase):
 
     @property
     def noise(self):
-        """Get the actual noise parameter (10^raw_noise after constraint)."""
-        return torch.pow(10, self.raw_noise_constraint.transform(self.raw_noise))
+        """Get the actual noise parameter (10^raw_noise after constraint, or the value itself in linear space)."""
+        return to_natural(self.raw_noise_constraint.transform(self.raw_noise), self._noise_space)
 
     @noise.setter
     def noise(self, value):
@@ -58,9 +74,9 @@ class LogScaleHomoskedasticNoise(_HomoskedasticNoiseBase):
         """Internal method to set noise parameter (converts to log scale)."""
         if not torch.is_tensor(value):
             value = torch.as_tensor(value).to(self.raw_noise)
-        # Convert to log scale
-        log_value = torch.log10(value)
-        self.initialize(raw_noise=self.raw_noise_constraint.inverse_transform(log_value))
+        # Convert to log scale (log10 space) or keep as is (linear space)
+        stored = torch.log10(value) if self._noise_space == "log10" else value
+        self.initialize(raw_noise=self.raw_noise_constraint.inverse_transform(stored))
 
 
 class LogGaussianLikelihood(_GaussianLikelihoodBase):
@@ -102,6 +118,7 @@ class LogGaussianLikelihood(_GaussianLikelihoodBase):
         noise_prior: Optional[Prior] = None,
         noise_constraint: Optional[SoftClamp] = None,
         batch_shape: torch.Size = torch.Size(),
+        space: str = "log10",
         **kwargs: Any,
     ) -> None:
         # Handle deprecated param_transform argument
@@ -115,7 +132,7 @@ class LogGaussianLikelihood(_GaussianLikelihoodBase):
 
         # Use our custom log-scale noise model
         noise_covar = LogScaleHomoskedasticNoise(
-            noise_prior=noise_prior, noise_constraint=noise_constraint, batch_shape=batch_shape
+            noise_prior=noise_prior, noise_constraint=noise_constraint, batch_shape=batch_shape, space=space
         )
 
         # Call the base class constructor with the noise covariance

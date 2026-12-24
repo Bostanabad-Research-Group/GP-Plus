@@ -1,3 +1,10 @@
+"""Helpers for :class:`~gpplus.training.GPTrainer`.
+
+Run results and errors, default optimizer settings, picking the best run, the noise-at-lower-bound warning
+(:func:`warn_if_noise_at_lower_bound`), running the restarts in parallel (:func:`run_parallel_initializations`,
+with an optional per-run callback and joblib backend) and the early-stop checks.
+"""
+
 import inspect
 import os
 from typing import Any, Callable, Optional, TypedDict
@@ -68,6 +75,32 @@ def select_best_run(results: list[RunResult]) -> Optional[RunResult]:
     return min(valid_runs, key=lambda run_result: run_result["loss"])
 
 
+def warn_if_noise_at_lower_bound(model, tol: float = 0.05) -> bool:
+    """Warn when the trained log10 noise sits at its lower SoftClamp bound.
+
+    There the model treats the data as nearly noise-free, which in small data sets often makes the
+    predictive intervals too narrow, even when the data are noisy. Returns True when it warned.
+    """
+    lik = getattr(model, "likelihood", None)
+    c = getattr(getattr(lik, "noise_covar", None), "raw_noise_constraint", None)
+    if c is None or not hasattr(lik, "noise"):
+        return False
+    try:
+        log_noise = float(torch.log10(lik.noise.detach().reshape(-1)[0]))
+    except (RuntimeError, ValueError):
+        return False
+    lower = float(c.lower_bound)
+    if log_noise <= lower + tol:
+        logger.warning(
+            "Trained noise is at its lower bound (log10 noise %.2f, bound %.2f): the model treats the data as "
+            "nearly noise-free and its intervals may be too narrow. Consider averaging the fits from several restarts.",
+            log_noise,
+            lower,
+        )
+        return True
+    return False
+
+
 def _cpu_parallel_jobs(num_inits: int, n_jobs: Optional[int] = None) -> int:
     if n_jobs is not None:
         return min(num_inits, max(1, n_jobs))
@@ -77,18 +110,33 @@ def _cpu_parallel_jobs(num_inits: int, n_jobs: Optional[int] = None) -> int:
     return min(num_inits, max(1, cpu_count - reserved_cores))
 
 
+def _run_jobs(n_jobs: int, backend: str, tasks) -> list[RunResult]:
+    """Run joblib tasks with ``n_jobs`` workers on ``backend``."""
+    return Parallel(n_jobs=n_jobs, backend=backend)(tasks)
+
+
 def run_parallel_initializations(
     num_inits: int,
     trainer_device: torch.device,
     run_callable: Callable[[int, torch.device], RunResult],
     n_jobs: Optional[int] = None,
+    backend: Optional[str] = None,
 ) -> list[RunResult]:
-    """Execute initialization runs across CPU cores or available GPUs."""
+    """Execute initialization runs across CPU cores or available GPUs.
+
+    ``backend`` (optional) is the joblib backend: ``"loky"`` (separate worker processes, the CPU
+    default) or ``"threading"`` (threads in this process, the GPU default). ``None`` keeps those
+    defaults.
+    """
+    if backend not in (None, "loky", "threading"):
+        raise ValueError(f"backend must be 'loky', 'threading' or None, got {backend!r}.")
     if trainer_device.type == "cpu":
         max_jobs = _cpu_parallel_jobs(num_inits, n_jobs=n_jobs)
         logger.info(f"Running {num_inits} runs using {max_jobs} parallel jobs on {os.cpu_count()} available CPU cores.")
-        return Parallel(n_jobs=max_jobs, backend="loky")(
-            delayed(run_callable)(run_index, trainer_device) for run_index in range(num_inits)
+        return _run_jobs(
+            max_jobs,
+            backend or "loky",
+            (delayed(run_callable)(run_index, trainer_device) for run_index in range(num_inits)),
         )
 
     if trainer_device.type == "cuda":
@@ -98,17 +146,23 @@ def run_parallel_initializations(
             logger.warning("CUDA device selected but no GPUs were detected. Falling back to CPU.")
             cpu_device = torch.device("cpu")
             max_jobs = _cpu_parallel_jobs(num_inits, n_jobs=n_jobs)
-            return Parallel(n_jobs=max_jobs, backend="loky")(
-                delayed(run_callable)(run_index, cpu_device) for run_index in range(num_inits)
+            return _run_jobs(
+                max_jobs,
+                backend or "loky",
+                (delayed(run_callable)(run_index, cpu_device) for run_index in range(num_inits)),
             )
 
         max_jobs = min(num_inits, num_gpus)
         if n_jobs is not None:
             max_jobs = min(max_jobs, max(1, n_jobs))
         logger.info(f"Running {num_inits} runs distributed across {num_gpus} GPUs.")
-        return Parallel(n_jobs=max_jobs, backend="threading")(
-            delayed(run_callable)(run_index, torch.device(f"cuda:{run_index % num_gpus}"))
-            for run_index in range(num_inits)
+        return _run_jobs(
+            max_jobs,
+            backend or "threading",
+            (
+                delayed(run_callable)(run_index, torch.device(f"cuda:{run_index % num_gpus}"))
+                for run_index in range(num_inits)
+            ),
         )
 
     raise ValueError(f"Unsupported training device: {trainer_device}")
