@@ -2,8 +2,8 @@
 
 :class:`GPTrainer` trains ``num_inits`` restarts from different start values (in parallel worker processes by
 default, or threads with ``backend="threading"``), keeps the restart with the lowest loss and loads it into the
-model. Options include the optimizer (``LBFGSScipy`` by default), the loss (``mll_class``), a console progress line
-(``progress=True``) and a warning when the trained noise ends at its lower bound.
+model. Options include the optimizer (``LBFGSScipy`` by default), the loss (``mll_class``), the joblib backend and a
+warning when the trained noise ends at its lower bound.
 """
 
 import copy
@@ -13,7 +13,6 @@ import gpytorch
 import torch
 
 from ..config import logger
-from ..utils.console import RestartProgress
 from .callbacks import Callback
 from .optimizers import LBFGSScipy
 from .parameter_initializer import DefaultParameterInitializer, ParameterInitializer
@@ -52,7 +51,6 @@ class GPTrainer:
         backend: Optional[str] = None,
         inner_max_num_threads: Optional[int] = 1,
         dtype: torch.dtype = torch.float64,
-        progress: bool = False,
     ):
         #! TODO: Update so LBFGS and adam use different trainers to minimize 'if' lines
         """
@@ -80,9 +78,6 @@ class GPTrainer:
                 (threads). None: loky on CPU, threading on GPUs.
             inner_max_num_threads: Optional torch thread cap per run worker.
             dtype: Tensor dtype used for model and training data.
-            progress: Show one console line while training: a spinner and a bar of how many of the
-                `num_inits` restarts have finished, with the best loss so far. Safe with parallel
-                restarts (only the main process writes). Off by default.
         """
         if device.startswith("cuda") and not torch.cuda.is_available():
             logger.warning("CUDA not available. Falling back to CPU.")
@@ -106,7 +101,6 @@ class GPTrainer:
         self.n_jobs = n_jobs
         self.backend = backend
         self.inner_max_num_threads = inner_max_num_threads
-        self.progress = progress
 
         if stop_conditions is None:
             from .stop_conditions import ConvergencePatienceStopCondition, MinLossChangeStopCondition
@@ -247,15 +241,13 @@ class GPTrainer:
                 torch.set_num_threads(previous_num_threads)
 
     def train_multiple_process_parallel(self) -> list[RunResult]:
-        with RestartProgress(self.num_inits, enabled=self.progress) as bar:
-            results = run_parallel_initializations(
-                num_inits=self.num_inits,
-                trainer_device=self.device,
-                run_callable=self._train_single_process_safe,
-                n_jobs=self.n_jobs,
-                on_result=bar.update if self.progress else None,
-                backend=self.backend,
-            )
+        results = run_parallel_initializations(
+            num_inits=self.num_inits,
+            trainer_device=self.device,
+            run_callable=self._train_single_process_safe,
+            n_jobs=self.n_jobs,
+            backend=self.backend,
+        )
         logger.info("Training completed.")
         return results
 

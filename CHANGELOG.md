@@ -13,11 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data as nearly noise-free and its intervals may be too narrow.
 - Metrics in `gpplus.utils`: `rrmse` (RMSE divided by the test targets' standard deviation), `nis` (95% interval
   score divided by the test targets' standard deviation) and `interval_coverage`.
-- `GPTrainer(progress=True)`: one console line while training, with a spinner, a bar of how many of the
-  `num_inits` restarts have finished and the best loss so far. Works with parallel restarts (only the main
-  process writes); prints plain lines instead of redrawing when output goes to a file or pipe. Off by default.
-- `gpplus.utils.Spinner` (shows that a block is running, `with Spinner("Fitting"): ...`) and `RestartProgress`.
-- `run_parallel_initializations(..., on_result=...)`: called with each run's result as soon as that run finishes.
 - `gpplus.kernels.AdditiveGaussianKernel`: average of one-input Gaussian kernels, one log10 roughness per input.
   Meant to be added to the full Gaussian kernel: `LogScale(Gaussian) + LogScale(AdditiveGaussian)`.
 - `gpplus.kernels.PeriodicKernel`: exp(-2 sum 10**w_d sin^2(pi (x_d - x'_d) / 10**rho_d)), log10 roughness and
