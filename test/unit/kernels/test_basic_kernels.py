@@ -11,9 +11,9 @@ from gpplus.kernels import (
     RationalQuadraticKernel,
 )
 from gpplus.likelihoods import LogGaussianLikelihood
-from gpplus.model_io import load_kernel, save_kernel
 from gpplus.models import GPR
 from gpplus.training import DefaultParameterInitializer, find_missing_defaults
+from gpplus.utils.model_saving import load_kernel, save_kernel
 
 torch.set_default_dtype(torch.float64)
 

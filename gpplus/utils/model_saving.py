@@ -6,7 +6,7 @@ trained hyperparameter values. It holds no code and no pickles, so it is safe to
 or diff. Rebuilding needs only GP+ (plus the module of any custom kernel, see below)::
 
     import gpplus
-    from gpplus.model_io import save_model, load_model
+    from gpplus.utils.model_saving import save_model, load_model
 
     save_model(model, "models/periodic_trend.json", initializer=init)   # after training
     model, init = load_model("models/periodic_trend.json", train_x, train_y)
@@ -37,9 +37,9 @@ from typing import Any, Dict, Optional, Tuple, Union
 import gpytorch
 import torch
 
-from . import kernels as gk
-from .config import logger
-from .constraints import SoftClamp
+from .. import kernels as gk
+from ..config import logger
+from ..constraints import SoftClamp
 
 FORMAT_VERSION = 1
 PathLike = Union[str, os.PathLike]
@@ -98,7 +98,7 @@ def _resolve_type(name: str) -> type:
     for mod in (gk, gpytorch.kernels, gpytorch.means, gpytorch.likelihoods):
         if hasattr(mod, name):
             return getattr(mod, name)
-    raise KeyError(f"Unknown class {name!r}. Register it with gpplus.model_io.register_kernel.")
+    raise KeyError(f"Unknown class {name!r}. Register it with gpplus.utils.model_saving.register_kernel.")
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -173,7 +173,7 @@ def _spec_args(k) -> Dict[str, Any]:
 
 
 def _encoder_to_dict(enc) -> Dict[str, Any]:
-    from .utils.encoders import MatrixEncoder
+    from .encoders import MatrixEncoder
 
     if type(enc) is MatrixEncoder:
         return {
@@ -192,7 +192,7 @@ def _encoder_to_dict(enc) -> Dict[str, Any]:
 
 
 def _encoder_from_dict(d):
-    from .utils.encoders import MatrixEncoder
+    from .encoders import MatrixEncoder
 
     if d["type"] != "MatrixEncoder":
         raise ValueError(f"Unknown encoder {d['type']!r}")
@@ -281,7 +281,7 @@ def _mean_to_dict(m) -> Dict[str, Any]:
 
 
 def _likelihood_to_dict(lik) -> Dict[str, Any]:
-    from .likelihoods import LogGaussianLikelihood
+    from ..likelihoods import LogGaussianLikelihood
 
     if isinstance(lik, LogGaussianLikelihood):
         d = {"type": "LogGaussianLikelihood", "args": {}}
@@ -302,7 +302,7 @@ def _likelihood_to_dict(lik) -> Dict[str, Any]:
 
 
 def _likelihood_from_dict(d):
-    from .likelihoods import LogGaussianLikelihood
+    from ..likelihoods import LogGaussianLikelihood
 
     args = dict(d.get("args", {}))
     c = d.get("constraints", {}).get("noise")
@@ -332,7 +332,7 @@ def _load_values(module, values: Dict[str, Any]):
 
 def describe_hyperparameters(model) -> list:
     """One row per learnable hyperparameter: name, role, space, bounds, start recipe (for tables / GUIs)."""
-    from .training.parameter_init_utils import (
+    from ..training.parameter_init_utils import (
         get_initialization_config,
         get_parameter_type,
         has_default,
@@ -436,11 +436,11 @@ def _initializer_to_dict(init) -> Optional[Dict[str, Any]]:
 def build_initializer(d: Optional[Dict[str, Any]]):
     if not d:
         return None
-    from .training import DefaultParameterInitializer
+    from ..training import DefaultParameterInitializer
 
     known = {"DefaultParameterInitializer": DefaultParameterInitializer}
     try:
-        from .training import NarrowWideParameterInitializer
+        from ..training import NarrowWideParameterInitializer
     except ImportError:
         NarrowWideParameterInitializer = None
     if NarrowWideParameterInitializer is not None:
@@ -495,7 +495,7 @@ def load_model(
     path: PathLike, train_x: torch.Tensor, train_y: torch.Tensor, load_values: bool = True
 ) -> Tuple[Any, Any]:
     """Rebuild a saved model on new (or the same) training data. Returns ``(model, initializer_or_None)``."""
-    from .models import GPR
+    from ..models import GPR
 
     data = _read(path, "models")
     model_cls = _resolve_type(data["model"]) if data.get("model", "GPR") not in ("GPR",) else GPR
